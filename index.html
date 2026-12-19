@@ -220,8 +220,14 @@ function afficher() {
   else if (g.arret > 1600000000 && etat.ts > g.arret) $('move').textContent = 'à l\'arrêt depuis ' + duree(etat.ts - g.arret);
   else $('move').textContent = g.fix ? 'à l\'arrêt' : '';
 
-  /* énergie */
-  const soc = e.soc != null && e.soc <= 100 ? e.soc : null;
+  /* énergie : valeurs Victron lues directement par la T-SIM si elles sont là
+     (module Énergie à côté d'elle), sinon celles de l'écran */
+  const vi = etat.victron || {}, viOk = vi.v != null;
+  const en = viOk ? {soc: vi.soc, w: vi.w, a: vi.a, ttg: vi.ttg, v: vi.v,
+                     solaire: vi.pv != null ? vi.pv : (e.demo ? null : e.solaire)} : e;
+  {
+  const e = en;
+  const soc = e.soc != null && e.soc <= 100 ? Math.round(e.soc) : null;
   $('soc').textContent = soc == null ? '—' : soc;
   $('soc-bar').style.width = (soc || 0) + '%';
   $('soc-bar').style.background = soc == null ? '#334155' : soc > 50 ? '#22C55E' : soc > 20 ? '#F59E0B' : '#FB7185';
@@ -236,6 +242,7 @@ function afficher() {
   $('volt').textContent = e.v ? nb(e.v, 2) + ' V' : '—';
   $('cour').textContent = e.a == null ? '—' : nb(e.a, 1) + ' A';
   $('sol').textContent = e.solaire == null ? '—' : e.solaire + ' W';
+  }
 
   /* eau */
   $('eau').textContent = pct(e.eau); $('eau-l').textContent = e.eau_l != null && e.eau <= 100 ? e.eau_l + ' L' : '';
