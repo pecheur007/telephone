@@ -188,7 +188,8 @@ function afficher() {
   if (!connecte) bandeau('Serveur injoignable', 'Vérifiez la connexion internet du téléphone · nouvel essai automatique', ...gris);
   else if (!etat) bandeau('En attente du fourgon…', 'Connecté au serveur, aucune nouvelle reçue pour l\'instant', ...gris);
   else if (age < 180) {
-    let s = 'Dernière nouvelle : il y a ' + duree(age) + ' · 4G ' + (etat.oper || '') + (etat.csq < 99 ? ' (' + etat.csq + '/31)' : '');
+    let s = 'Dernière nouvelle : il y a ' + duree(age) + ' · ' + (etat.via === 'wifi' ? 'par le Wi-Fi de la maison'
+      : '4G ' + (etat.oper || '') + (etat.csq < 99 ? ' (' + etat.csq + '/31)' : ''));
     if (!etat.ecran || etat.ecran.age < 0) s += ' · écran pas entendu';
     else if (etat.ecran.demo) s += ' · écran en démo';
     bandeau('Fourgon en ligne', s, ...vert);
