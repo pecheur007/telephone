@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070B10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>Fourgon à distance</title>
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#070B10;color:#E6EDF3;font-family:Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+a{color:#38BDF8;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+.app{max-width:440px;margin:0 auto;min-height:100dvh;padding:18px 20px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.card{background:#111821;border:1px solid #1F2A36;border-radius:16px}
+.lbl{font-size:12px;font-weight:600;letter-spacing:.06em}
+.big{font-family:'Space Grotesk',sans-serif;font-weight:700;line-height:1}
+.muted{color:#8B9AAB}
+.row{display:flex;align-items:center}
+.dim{opacity:.55}
+.sw{width:56px;height:32px;border:0;border-radius:16px;background:#334155;position:relative;flex-shrink:0}
+.sw span{position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#fff;transition:left .2s}
+.sw.on span{left:28px}
+.sw:disabled{opacity:.4;cursor:default}
+input{width:100%;height:46px;border-radius:10px;border:1px solid #1F2A36;background:#0B1118;color:#E6EDF3;font:inherit;font-size:16px;padding:0 12px}
+.btn{height:46px;border-radius:10px;border:0;background:#0EA5E9;color:#04121C;font-size:15px;font-weight:700;width:100%}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="row" style="gap:12px">
+  <img src="logo.png" alt="Enolka" style="height:44px;width:58px;object-fit:contain">
+  <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:17px;font-weight:600">Fourgon</span><span class="muted" style="font-size:12px">à distance · par la 4G</span></span>
+  <span id="heure" class="big" style="margin-left:auto;font-size:28px">--:--</span>
+</header>
+
+<!-- Connexion (une seule fois) -->
+<section id="login" class="card hide" style="padding:18px 16px;display:flex;flex-direction:column;gap:12px">
+  <span class="lbl" style="color:#38BDF8">CONNEXION AU SERVEUR</span>
+  <span class="muted" style="font-size:13px">À faire une seule fois : le téléphone s'en souviendra.</span>
+  <label style="font-size:13px;display:flex;flex-direction:column;gap:6px">Identifiant<input id="lg-user" autocomplete="username" autocapitalize="none" value="telephone"></label>
+  <label style="font-size:13px;display:flex;flex-direction:column;gap:6px">Mot de passe<input id="lg-pass" type="password" autocomplete="current-password"></label>
+  <span id="lg-err" style="font-size:13px;color:#FDA4AF"></span>
+  <button id="lg-ok" class="btn">Se connecter</button>
+</section>
+
+<div id="main" class="hide" style="display:flex;flex-direction:column;gap:12px">
+
+<div id="ban" class="card row" style="gap:12px;padding:12px 14px">
+  <span id="ban-dot" style="width:12px;height:12px;border-radius:6px;background:#8B9AAB;flex-shrink:0"></span>
+  <span style="display:flex;flex-direction:column;gap:3px"><span id="ban-t" style="font-size:15px;font-weight:600">Connexion au serveur…</span><span id="ban-s" class="muted" style="font-size:12px"></span></span>
+</div>
+
+<div class="vals row" style="align-items:baseline;gap:6px;font-size:13px;color:#8B9AAB">
+  <span style="font-weight:600;color:#38BDF8">INT</span><span id="t-in" class="big" style="font-size:18px;color:#7DD3FC">—</span><span id="h-in"></span>
+  <span style="font-weight:600;color:#C4B5FD;margin-left:14px">EXT</span><span id="t-out" class="big" style="font-size:18px;color:#C4B5FD">—</span><span id="h-out"></span>
+</div>
+
+<section class="card vals" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+  <div class="row" style="justify-content:space-between"><span class="lbl" style="color:#4ADE80">POSITION DU FOURGON</span><span id="move" style="font-size:12px;color:#C3CDD8"></span></div>
+  <div class="row" style="gap:12px">
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+    <span style="display:flex;flex-direction:column;gap:4px"><span id="pos" class="big" style="font-size:18px">—</span><span id="pos-s" class="muted" style="font-size:12px"></span></span>
+  </div>
+  <a id="carte" href="#" target="_blank" rel="noopener" style="height:40px;border-radius:10px;border:1px solid #38BDF8;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600">Voir sur la carte</a>
+</section>
+
+<section class="card vals" style="padding:12px 16px;display:flex;flex-direction:column;gap:8px">
+  <div class="row" style="justify-content:space-between"><span class="lbl" style="color:#4ADE80">ÉNERGIE · SMARTSHUNT</span><span id="flux" style="font-size:12px;font-weight:600"></span></div>
+  <div class="row" style="align-items:flex-end;gap:14px">
+    <span class="big" style="font-size:40px"><span id="soc">—</span><span style="font-size:18px;color:#8B9AAB"> %</span></span>
+    <span style="display:flex;flex-direction:column;gap:3px;padding-bottom:2px"><span id="watts" class="big" style="font-size:20px">—</span><span id="amps" class="muted" style="font-size:12px"></span></span>
+    <span style="margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding-bottom:2px"><span class="muted" style="font-size:11px">autonomie</span><span id="ttg" class="big" style="font-size:20px">—</span></span>
+  </div>
+  <div style="height:6px;border-radius:3px;background:#1F2A36"><div id="soc-bar" style="width:0;height:6px;border-radius:3px;background:#22C55E"></div></div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:12px;color:#8B9AAB">
+    <span>Tension<br><b id="volt" style="font-size:14px;color:#E6EDF3">—</b></span>
+    <span>Courant<br><b id="cour" style="font-size:14px;color:#E6EDF3">—</b></span>
+    <span>Soleil<br><b id="sol" style="font-size:14px;color:#FCD34D">—</b></span>
+  </div>
+</section>
+
+<div class="vals" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+  <section class="card row" style="padding:10px 14px;gap:10px"><span class="lbl" style="color:#7DD3FC">EAU</span><span id="eau" class="big" style="font-size:22px">—</span><span id="eau-l" style="margin-left:auto;font-size:12px;color:#C3CDD8"></span></section>
+  <section class="card row" style="padding:10px 14px;gap:10px"><span class="lbl" style="color:#FCD34D">USÉES</span><span id="use" class="big" style="font-size:22px">—</span><span id="use-l" style="margin-left:auto;font-size:12px;color:#C3CDD8"></span></section>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+  <section id="al-card" class="card" style="min-height:112px;padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:6px">
+    <div class="row" style="justify-content:space-between"><span class="lbl" style="color:#A5B4FC">ALARME</span><button id="al-sw" class="sw" aria-label="Alarme marche / arrêt"><span></span></button></div>
+    <span id="al-t" class="big" style="font-size:20px;color:#8B9AAB">—</span>
+    <span id="al-s" class="muted" style="font-size:11px"></span>
+  </section>
+  <section class="card" style="min-height:112px;padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:6px">
+    <div class="row" style="justify-content:space-between"><span class="lbl" style="color:#FDA4AF">CHAUFFAGE</span><button id="ch-sw" class="sw" aria-label="Chauffage marche / arrêt"><span></span></button></div>
+    <span id="ch-t" class="big" style="font-size:20px;color:#8B9AAB">—</span>
+    <span id="ch-s" class="muted" style="font-size:11px"></span>
+  </section>
+</div>
+
+<section class="card vals row" style="padding:12px 16px;gap:12px">
+  <span id="meteo-ico" style="width:26px;height:26px;flex-shrink:0"></span>
+  <span style="display:flex;flex-direction:column;gap:3px"><span id="meteo-t" style="font-size:14px;font-weight:600">Prévisions —</span><span id="meteo-s" class="muted" style="font-size:12px"></span></span>
+  <span id="meteo-p" style="margin-left:auto;font-size:12px;color:#38BDF8"></span>
+</section>
+
+<footer style="margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:#8B9AAB;text-align:center;padding-top:6px">
+  <span>Nouvelles du fourgon toutes les minutes · réglages complets sur place</span>
+  <a id="logout" href="#" style="font-size:12px">Changer d'identifiant</a>
+</footer>
+</div>
+</div>
+
+<script>
+'use strict';
+const SERVEUR = 'wss://b2208111.aka.eu-central-1.emqxsl.com:8084/mqtt';
+const T_ETAT = 'fourgon/etat', T_CMD = 'fourgon/cmd';
+const CLE = 'fourgon-mqtt';
+
+const $ = id => document.getElementById(id);
+let client = null, connecte = false, etat = null, recuA = 0, dernierId = 0;
+const attente = { alarme: null, chauffage: null };   // ordres envoyés, pas encore confirmés
+const confirme = { alarme: 0, chauffage: 0 };         // heure de la confirmation (pour l'afficher un moment)
+
+/* ---------- petits outils ---------- */
+const nb = (v, d = 1) => (v === null || v === undefined || isNaN(v)) ? '—' : Number(v).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const deg = v => v == null ? '—' : nb(v, 1) + '°';
+const pct = v => (v == null || v > 100) ? '—' : Math.round(v) + ' %';
+const deux = n => String(n).padStart(2, '0');
+function duree(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 90) return s + ' s';
+  if (s < 3600) return Math.round(s / 60) + ' min';
+  if (s < 86400) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h + ' h' + (m ? ' ' + deux(m) : ''); }
+  const j = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600); return j + ' j' + (h ? ' ' + h + ' h' : '');
+}
+function dateCourte(ts) { const d = new Date(ts * 1000); return 'le ' + deux(d.getDate()) + '/' + deux(d.getMonth() + 1) + ' à ' + deux(d.getHours()) + ':' + deux(d.getMinutes()); }
+
+const METEO = [
+  [[0], 'Ciel clair', 'sun'], [[1], 'Peu nuageux', 'sun'], [[2], 'Éclaircies', 'cloud'], [[3], 'Couvert', 'cloud'],
+  [[45, 48], 'Brouillard', 'fog'], [[51, 53, 55, 56, 57], 'Bruine', 'rain'], [[61], 'Pluie faible', 'rain'],
+  [[63], 'Pluie', 'rain'], [[65, 66, 67], 'Forte pluie', 'rain'], [[71, 73, 75, 77], 'Neige', 'snow'],
+  [[80, 81, 82], 'Averses', 'rain'], [[85, 86], 'Averses de neige', 'snow'], [[95, 96, 99], 'Orage', 'storm']];
+const ICONES = {
+  sun: '<circle cx="12" cy="12" r="4" stroke="#FCD34D"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" stroke="#FCD34D"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z" stroke="#C3CDD8"/>',
+  fog: '<path d="M4 9h16M6 13h12M4 17h16" stroke="#C3CDD8"/>',
+  rain: '<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 15z" stroke="#C3CDD8"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="#38BDF8"/>',
+  snow: '<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 15z" stroke="#C3CDD8"/><path d="M8 19h.01M12 21h.01M16 19h.01" stroke="#E6EDF3" stroke-width="2.6" stroke-linecap="round"/>',
+  storm: '<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 15z" stroke="#C3CDD8"/><path d="M12.5 15l-2 4h3l-2 4" stroke="#FCD34D"/>'
+};
+function meteo(code) { const m = METEO.find(x => x[0].includes(code)); return m ? { t: m[1], i: m[2] } : { t: 'Temps variable', i: 'cloud' }; }
+
+/* ---------- âge des nouvelles ---------- */
+function ageEtat() {
+  if (!etat) return Infinity;
+  const maintenant = Date.now() / 1000;
+  // heure GPS du fourgon si elle existe, sinon l'heure de réception
+  if (etat.ts > 1600000000) return Math.max(0, maintenant - etat.ts);
+  return maintenant - recuA / 1000;
+}
+function ordresPossibles() {
+  return connecte && etat && ageEtat() < 600 && etat.ecran && etat.ecran.age >= 0 && etat.ecran.age < 120;
+}
+
+/* ---------- affichage ---------- */
+function bandeau(t, s, dot, coul, fond, bord) {
+  $('ban-t').textContent = t; $('ban-s').textContent = s;
+  $('ban-dot').style.background = dot; $('ban-t').style.color = coul;
+  $('ban').style.background = fond; $('ban').style.borderColor = bord;
+}
+
+function afficher() {
+  const n = new Date();
+  $('heure').textContent = deux(n.getHours()) + ':' + deux(n.getMinutes());
+  const age = ageEtat();
+  const vert = ['#22C55E', '#4ADE80', '#0F1A14', '#173A26'], jaune = ['#F59E0B', '#FCD34D', '#1C1708', '#3B3418'],
+        rouge = ['#FB7185', '#FDA4AF', '#1F0E12', '#4C1D24'], gris = ['#8B9AAB', '#E6EDF3', '#111821', '#1F2A36'];
+
+  if (!connecte) bandeau('Serveur injoignable', 'Vérifiez la connexion internet du téléphone · nouvel essai automatique', ...gris);
+  else if (!etat) bandeau('En attente du fourgon…', 'Connecté au serveur, aucune nouvelle reçue pour l\'instant', ...gris);
+  else if (age < 180) {
+    let s = 'Dernière nouvelle : il y a ' + duree(age) + ' · 4G ' + (etat.oper || '') + (etat.csq < 99 ? ' (' + etat.csq + '/31)' : '');
+    if (!etat.ecran || etat.ecran.age < 0) s += ' · écran pas entendu';
+    else if (etat.ecran.demo) s += ' · écran en démo';
+    bandeau('Fourgon en ligne', s, ...vert);
+  }
+  else if (age < 1800) bandeau('Pas de nouvelles depuis ' + duree(age), 'Valeurs d\'il y a ' + duree(age) + ' · zone sans 4G ou fourgon éteint ?', ...jaune);
+  else bandeau('Fourgon hors ligne', 'Dernière nouvelle : ' + (etat.ts > 1600000000 ? dateCourte(etat.ts) : 'il y a ' + duree(age)) + ' · les ordres ne passeront pas', ...rouge);
+
+  document.querySelectorAll('.vals').forEach(el => el.classList.toggle('dim', !(etat && age < 180)));
+  if (!etat) { ordres(); return; }
+
+  const e = etat.ecran && etat.ecran.age >= 0 ? etat.ecran : {};
+  $('t-in').textContent = deg(e.t_in); $('h-in').textContent = e.h_in == null ? '' : Math.round(e.h_in) + ' %';
+  $('t-out').textContent = deg(e.t_out); $('h-out').textContent = e.h_out == null ? '' : Math.round(e.h_out) + ' %';
+
+  /* position */
+  const g = etat.gps || {};
+  if (g.lat != null) {
+    $('pos').textContent = nb(Math.abs(g.lat), 2) + '° ' + (g.lat >= 0 ? 'N' : 'S') + ' · ' + nb(Math.abs(g.lon), 2) + '° ' + (g.lon >= 0 ? 'E' : 'O');
+    $('pos-s').textContent = (g.alt != null ? 'altitude ' + g.alt + ' m · ' : '') + (g.fix ? 'GPS ' + g.sats + ' satellites' : 'dernière position connue');
+    $('carte').href = 'https://www.google.com/maps?q=' + g.lat + ',' + g.lon;
+    $('carte').classList.remove('hide');
+  } else {
+    $('pos').textContent = 'Position inconnue';
+    $('pos-s').textContent = 'GPS : recherche des satellites';
+    $('carte').classList.add('hide');
+  }
+  if (g.kmh > 5) $('move').textContent = 'en route · ' + Math.round(g.kmh) + ' km/h';
+  else if (g.arret > 1600000000 && etat.ts > g.arret) $('move').textContent = 'à l\'arrêt depuis ' + duree(etat.ts - g.arret);
+  else $('move').textContent = g.fix ? 'à l\'arrêt' : '';
+
+  /* énergie */
+  const soc = e.soc != null && e.soc <= 100 ? e.soc : null;
+  $('soc').textContent = soc == null ? '—' : soc;
+  $('soc-bar').style.width = (soc || 0) + '%';
+  $('soc-bar').style.background = soc == null ? '#334155' : soc > 50 ? '#22C55E' : soc > 20 ? '#F59E0B' : '#FB7185';
+  const w = e.w, charge = w != null && w > 0;
+  const cFlux = charge ? '#4ADE80' : '#FCD34D';
+  $('flux').textContent = w == null ? '' : charge ? '▲ EN CHARGE' : w < 0 ? '▼ DÉCHARGE' : '● AU REPOS';
+  $('flux').style.color = w ? cFlux : '#8B9AAB';
+  $('watts').textContent = w == null ? '—' : (w > 0 ? '+' : w < 0 ? '−' : '') + Math.abs(Math.round(w)) + ' W';
+  $('watts').style.color = w ? cFlux : '#E6EDF3';
+  $('amps').textContent = e.a == null ? '' : (e.a > 0 ? '+' : e.a < 0 ? '−' : '') + nb(Math.abs(e.a), 1) + ' A';
+  $('ttg').textContent = (!charge && e.ttg > 0 && e.ttg < 65535) ? '≈ ' + duree(e.ttg * 60) : '—';
+  $('volt').textContent = e.v ? nb(e.v, 2) + ' V' : '—';
+  $('cour').textContent = e.a == null ? '—' : nb(e.a, 1) + ' A';
+  $('sol').textContent = e.solaire == null ? '—' : e.solaire + ' W';
+
+  /* eau */
+  $('eau').textContent = pct(e.eau); $('eau-l').textContent = e.eau_l != null && e.eau <= 100 ? e.eau_l + ' L' : '';
+  $('use').textContent = pct(e.usees); $('use-l').textContent = e.usees_l != null && e.usees <= 100 ? e.usees_l + ' L' : '';
+
+  /* météo */
+  const p = etat.previ;
+  if (p && p.p12) {
+    const m = meteo(p.p12.code);
+    $('meteo-ico').innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-width="1.8" aria-hidden="true">' + ICONES[m.i] + '</svg>';
+    $('meteo-t').textContent = m.t + (p.p12.min != null ? ' · ' + Math.round(p.p12.min) + '° / ' + Math.round(p.p12.max) + '°' : '');
+    $('meteo-s').textContent = 'Prochaines 12 h' + (e.press ? ' · ' + Math.round(e.press) + ' hPa' : '');
+    $('meteo-p').textContent = p.p12.pluie != null ? 'pluie ' + p.p12.pluie + ' %' : '';
+  } else {
+    $('meteo-ico').innerHTML = '';
+    $('meteo-t').textContent = 'Prévisions pas encore reçues';
+    $('meteo-s').textContent = e.press ? Math.round(e.press) + ' hPa' : '';
+    $('meteo-p').textContent = '';
+  }
+  ordres();
+}
+
+/* interrupteurs alarme et chauffage */
+function ordres() {
+  const e = etat && etat.ecran && etat.ecran.age >= 0 ? etat.ecran : null;
+  const ok = ordresPossibles();
+  const maintenant = Date.now();
+  for (const k of ['alarme', 'chauffage']) {
+    const a = attente[k];
+    if (a && maintenant - a.t > 150000) { attente[k] = null; a.rate = true; confirme[k] = -maintenant; }
+  }
+  const sousTexte = (k, normal) => {
+    if (attente[k]) return ['Envoi au fourgon…', '#FCD34D'];
+    if (confirme[k] > 0 && maintenant - confirme[k] < 20000) return ['✓ confirmé par le fourgon', '#4ADE80'];
+    if (confirme[k] < 0 && maintenant + confirme[k] < 30000) return ['pas de réponse du fourgon', '#FDA4AF'];
+    if (!connecte) return ['impossible : serveur injoignable', '#8B9AAB'];
+    if (!etat || ageEtat() >= 600) return ['impossible : fourgon hors ligne', '#8B9AAB'];
+    if (!e || e.age >= 120) return ['impossible : écran pas entendu', '#8B9AAB'];
+    return [normal, '#8B9AAB'];
+  };
+
+  /* alarme */
+  const alOn = attente.alarme ? attente.alarme.v : !!(e && e.alarme);
+  $('al-sw').classList.toggle('on', alOn); $('al-sw').style.background = alOn ? '#6366F1' : '#334155';
+  $('al-sw').disabled = !ok || !!attente.alarme;
+  $('al-t').textContent = e ? (alOn ? 'Activée' : 'Désactivée') : '—';
+  $('al-t').style.color = alOn ? '#A5B4FC' : '#8B9AAB';
+  $('al-card').style.borderColor = alOn ? '#312E81' : '#1F2A36';
+  let [s, c] = sousTexte('alarme', alOn ? 'portes et mouvement surveillés' : 'touche pour activer');
+  $('al-s').textContent = s; $('al-s').style.color = c;
+
+  /* chauffage */
+  const inst = !!(e && e.chauf_inst);
+  const chOn = attente.chauffage ? attente.chauffage.v : !!(e && e.chauf);
+  $('ch-sw').classList.toggle('on', chOn); $('ch-sw').style.background = chOn ? '#E11D48' : '#334155';
+  $('ch-sw').disabled = !ok || !inst || !!attente.chauffage;
+  $('ch-t').textContent = !e ? '—' : !inst ? 'Pas installé' : chOn ? 'En marche' + (e.consigne ? ' · ' + e.consigne + '°' : '') : 'Arrêté';
+  $('ch-t').style.color = chOn ? '#FDA4AF' : '#8B9AAB';
+  [s, c] = e && !inst && !attente.chauffage ? ['chauffage pas encore branché', '#8B9AAB'] : sousTexte('chauffage', chOn ? 'préchauffage avant d\'arriver' : 'pour préchauffer avant d\'arriver');
+  $('ch-s').textContent = s; $('ch-s').style.color = c;
+}
+
+function envoyer(k) {
+  if (!ordresPossibles() || attente[k]) return;
+  const e = etat.ecran;
+  const actuel = k === 'alarme' ? !!e.alarme : !!e.chauf;
+  // numéro d'ordre 1..255, différent du dernier appliqué par l'écran
+  let id = (Math.max(dernierId, e.ordre || 0) % 255) + 1;
+  if (id === e.ordre) id = (id % 255) + 1;
+  dernierId = id;
+  const v = !actuel;
+  attente[k] = { id, v, t: Date.now() };
+  client.publish(T_CMD, JSON.stringify({ id, [k]: v ? 1 : 0 }), { qos: 1, retain: false });
+  afficher();
+}
+$('al-sw').onclick = () => envoyer('alarme');
+$('ch-sw').onclick = () => envoyer('chauffage');
+
+/* ---------- réception de l'état ---------- */
+function recevoir(topic, buf) {
+  if (topic !== T_ETAT) return;
+  try { etat = JSON.parse(buf.toString()); } catch (x) { return; }
+  recuA = Date.now();
+  const e = etat.ecran;
+  if (e && e.age >= 0) {
+    for (const k of ['alarme', 'chauffage']) {
+      const a = attente[k];
+      if (a && e.ordre === a.id) { attente[k] = null; confirme[k] = Date.now(); }
+    }
+  }
+  afficher();
+}
+
+/* ---------- connexion ---------- */
+function montrerLogin(msg) {
+  $('login').classList.remove('hide'); $('main').classList.add('hide');
+  $('lg-err').textContent = msg || '';
+  const m = lireIdent(); if (m) $('lg-user').value = m.u;
+}
+function lireIdent() { try { return JSON.parse(localStorage.getItem(CLE)); } catch (x) { return null; } }
+
+function connecter(ident) {
+  if (client) { client.end(true); client = null; }
+  $('login').classList.add('hide'); $('main').classList.remove('hide');
+  connecte = false; afficher();
+  let dejaOk = false;
+  client = mqtt.connect(SERVEUR, {
+    username: ident.u, password: ident.p,
+    clientId: 'tel-' + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 5000, connectTimeout: 15000, clean: true
+  });
+  client.on('connect', () => {
+    dejaOk = true; connecte = true;
+    localStorage.setItem(CLE, JSON.stringify(ident));
+    client.subscribe(T_ETAT, { qos: 1 });
+    afficher();
+  });
+  client.on('message', recevoir);
+  client.on('close', () => { connecte = false; afficher(); });
+  client.on('error', err => {
+    // 4 = mauvais identifiant / mot de passe, 5 = non autorisé
+    if (err && (err.code === 4 || err.code === 5 || /auth|Not authorized|Bad user/i.test(err.message || ''))) {
+      client.end(true); client = null;
+      if (!dejaOk) localStorage.removeItem(CLE);
+      montrerLogin('Identifiant ou mot de passe refusé par le serveur.');
+    }
+  });
+}
+
+$('lg-ok').onclick = () => {
+  const u = $('lg-user').value.trim(), p = $('lg-pass').value;
+  if (!u || !p) { $('lg-err').textContent = 'Remplissez les deux cases.'; return; }
+  $('lg-pass').value = '';
+  connecter({ u, p });
+};
+$('lg-pass').addEventListener('keydown', ev => { if (ev.key === 'Enter') $('lg-ok').click(); });
+$('logout').onclick = ev => {
+  ev.preventDefault();
+  if (client) { client.end(true); client = null; }
+  localStorage.removeItem(CLE); etat = null; connecte = false;
+  montrerLogin('');
+};
+
+/* retour sur la page (téléphone sorti de veille) : on se reconnecte tout de suite */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && client && !client.connected) client.reconnect();
+  afficher();
+});
+
+setInterval(afficher, 5000);
+const ident = lireIdent();
+if (typeof mqtt === 'undefined') { montrerLogin('Impossible de charger la page complète : vérifiez internet puis rechargez.'); }
+else if (ident) connecter(ident); else montrerLogin('');
+</script>
+</body>
+</html>
